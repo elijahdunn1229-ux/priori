@@ -1,5 +1,6 @@
 ﻿
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   Pressable,
   ScrollView,
@@ -19,6 +20,16 @@ import { useEmails } from "../../context/EmailContext";
 type Filter = "All" | "Urgent" | "Important" | "Low";
 
 export default function InboxScreen() {
+  const router = useRouter();
+
+  const params = useLocalSearchParams<{
+    emailId?: string;
+    source?: string;
+    requestId?: string;
+  }>();
+
+  const handledRequest = useRef<string | null>(null);
+  const [openedFromSearch, setOpenedFromSearch] = useState(false);
   const {
     emails,
     unreadCount,
@@ -33,6 +44,47 @@ export default function InboxScreen() {
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("All");
+
+  useEffect(() => {
+    const emailId = params.emailId;
+    const requestId = params.requestId;
+
+    if (!emailId || !requestId) return;
+    if (handledRequest.current === requestId) return;
+
+    const email = emails.find(
+      (item) => item.id === emailId
+    );
+
+    if (!email) return;
+
+    handledRequest.current = requestId;
+
+    setSelectedId(email.id);
+    setOpenedFromSearch(params.source === "search");
+    markAsRead(email.id);
+  }, [
+    params.emailId,
+    params.requestId,
+    params.source,
+    emails,
+    markAsRead,
+  ]);
+
+  function closeEmail() {
+    setSelectedId(null);
+    setOpenedFromSearch(false);
+
+    router.setParams({
+      emailId: "",
+      source: "",
+      requestId: "",
+    });
+
+    if (openedFromSearch) {
+      router.navigate("/search");
+    }
+  }
 
   const selected = emails.find(
     (email) => email.id === selectedId
@@ -51,6 +103,7 @@ export default function InboxScreen() {
   );
 
   function openEmail(email: Email) {
+    setOpenedFromSearch(false);
     setSelectedId(email.id);
     markAsRead(email.id);
   }
@@ -65,9 +118,9 @@ export default function InboxScreen() {
           style={styles.screen}
           contentContainerStyle={styles.content}
         >
-          <Pressable onPress={() => setSelectedId(null)}>
+          <Pressable onPress={closeEmail}>
             <Text style={styles.back}>
-              ← Back to inbox
+              {openedFromSearch ? "Back to search" : "Back to inbox"}
             </Text>
           </Pressable>
 
@@ -190,8 +243,7 @@ export default function InboxScreen() {
             style={styles.secondaryButton}
             onPress={() => {
               markAsUnread(selected.id);
-
-              setSelectedId(null);
+              closeEmail();
             }}
           >
             <Text style={styles.back}>
@@ -743,4 +795,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
 });
+
 
