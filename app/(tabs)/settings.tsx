@@ -1,4 +1,5 @@
-﻿import DensitySelector from "../../components/DensitySelector";
+import SystemStatus from "../../components/SystemStatus";
+import DensitySelector from "../../components/DensitySelector";
 import { useEmails } from "../../context/EmailContext";
 
 
@@ -100,6 +101,12 @@ export default function SettingsScreen() {
             </Text>
           </View>
         </View>
+
+        <Text style={styles.section}>
+          System status
+        </Text>
+
+        <SystemStatus />
 
         {/* GENERAL */}
 
@@ -207,14 +214,14 @@ export default function SettingsScreen() {
           </Text>
 
           <Text style={styles.detail}>
-            Sprint 2.2 · Early development build
+            Phase 3.1 · Early development build
           </Text>
         </View>
 
         <Text style={styles.note}>
           Inbox density controls are active.
-          Preferences currently last for this session.
-          Other settings are preview-only.
+          Demo workspace preferences are saved locally.
+          Backend connection checks are active. Other settings are preview-only.
         </Text>
 
         <Text style={styles.version}>
