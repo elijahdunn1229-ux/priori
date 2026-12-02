@@ -1,4 +1,7 @@
-﻿
+﻿import InboxEmailCard from "../../components/InboxEmailCard";
+import DensitySelector from "../../components/DensitySelector";
+
+
 import { useEffect, useRef, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
@@ -7,12 +10,13 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 
 import PriorityCard from "../../components/PriorityCard";
 import ScreenContainer from "../../components/ScreenContainer";
-import { colors } from "../../constants/theme";
+import { colors, layout } from "../../constants/theme";
 import { priorityColor, type Email } from "../../data/sampleEmails";
 import { useEmails } from "../../context/EmailContext";
 
@@ -21,6 +25,19 @@ type Filter = "All" | "Urgent" | "Important" | "Low";
 
 export default function InboxScreen() {
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const [hasMounted, setHasMounted] = useState(false);
+
+  useEffect(() => {
+    setHasMounted(true);
+  }, []);
+
+  const isDesktop =
+    hasMounted && width >= layout.desktopBreakpoint;
+
+  const [collapsed, setCollapsed] = useState<
+    Record<string, boolean>
+  >({});
 
   const params = useLocalSearchParams<{
     emailId?: string;
@@ -40,6 +57,10 @@ export default function InboxScreen() {
     toggleAction,
     updateDraft,
     getDraft,
+    desktopDensity,
+    mobileDensity,
+    setDesktopDensity,
+    setMobileDensity,
   } = useEmails();
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -111,16 +132,15 @@ export default function InboxScreen() {
 
   // EMAIL READING SCREEN
 
-  if (selected) {
-    return (
-      <ScreenContainer>
-        <ScrollView
+  const reader = selected ? (
+      
+        <ScrollView key={selected.id}
           style={styles.screen}
-          contentContainerStyle={styles.content}
+          contentContainerStyle={isDesktop ? desktopStyles.readerContent : styles.content}
         >
           <Pressable onPress={closeEmail}>
             <Text style={styles.back}>
-              {openedFromSearch ? "Back to search" : "Back to inbox"}
+              {openedFromSearch ? "Back to search" : isDesktop ? "Close conversation" : "Back to inbox"}
             </Text>
           </Pressable>
 
@@ -251,17 +271,23 @@ export default function InboxScreen() {
             </Text>
           </Pressable>
         </ScrollView>
-      </ScreenContainer>
-    );
-  }
-
+      
+    ) : null;
   // MAIN INBOX SCREEN
 
-  return (
-    <ScreenContainer>
+  const density = isDesktop
+    ? desktopDensity
+    : mobileDensity;
+
+  const changeDensity = isDesktop
+    ? setDesktopDensity
+    : setMobileDensity;
+
+  const inboxList = (
+    
       <ScrollView
         style={styles.screen}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={isDesktop ? desktopStyles.listContent : styles.content}
       >
         <View style={styles.header}>
           <View>
@@ -269,7 +295,7 @@ export default function InboxScreen() {
               PRIORI · INTELLIGENT INBOX
             </Text>
 
-            <Text style={styles.title}>
+            <Text style={[styles.title, isDesktop && desktopStyles.listTitle]}>
               Your inbox.
             </Text>
 
@@ -278,14 +304,14 @@ export default function InboxScreen() {
             </Text>
           </View>
 
-          <View style={styles.mark}>
+          <View style={[styles.mark, isDesktop && { display: "none" }]}>
             <Text style={styles.markText}>P</Text>
           </View>
         </View>
 
         {/* INBOX OVERVIEW */}
 
-        <View style={styles.panel}>
+        <View style={[styles.panel, isDesktop && desktopStyles.compactPanel]}>
           <Text style={styles.label}>
             YOUR OVERVIEW
           </Text>
@@ -336,7 +362,7 @@ export default function InboxScreen() {
         {/* PRIORITY FILTERS */}
 
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>
+          <Text style={[styles.sectionTitle, isDesktop && { fontSize: 16 }]}>
             Priority inbox
           </Text>
 
@@ -370,98 +396,73 @@ export default function InboxScreen() {
           ))}
         </View>
 
-        {/* RADIAL GRADIENT EMAIL CARDS */}
+                <DensitySelector
+          value={density}
+          onChange={changeDensity}
+          label="Display density"
+        />
 
-        {visibleEmails.map((email) => {
-          const isUnread = !email.isRead;
-          const isCompleted = email.isCompleted;
+        {isDesktop ? (
+          (["Urgent", "Important", "Low"] as const).map((group) => {
+            const groupEmails = visibleEmails.filter(
+              (email) => email.priority === group
+            );
 
-          return (
-            <Pressable
+            if (groupEmails.length === 0) return null;
+
+            const accent = priorityColor(group);
+
+            return (
+              <View key={group} style={desktopStyles.group}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{
+                    expanded: !collapsed[group],
+                  }}
+                  onPress={() =>
+                    setCollapsed((previous) => ({
+                      ...previous,
+                      [group]: !previous[group],
+                    }))
+                  }
+                  style={desktopStyles.groupHeader}
+                >
+                  <Text style={[
+                    desktopStyles.groupTitle,
+                    { color: accent },
+                  ]}>
+                    {group.toUpperCase()} ({groupEmails.length})
+                  </Text>
+
+                  <Text style={{ color: accent }}>
+                    {collapsed[group] ? "+" : "-"}
+                  </Text>
+                </Pressable>
+
+                {!collapsed[group] &&
+                  groupEmails.map((email) => (
+                    <InboxEmailCard
+                      key={email.id}
+                      email={email}
+                      density={density}
+                      selected={selectedId === email.id}
+                      onPress={() => openEmail(email)}
+                    />
+                  ))}
+              </View>
+            );
+          })
+        ) : (
+          visibleEmails.map((email) => (
+            <InboxEmailCard
               key={email.id}
-              accessibilityRole="button"
-              accessibilityLabel={`${email.sender}, ${email.subject}, ${email.priority}`}
+              email={email}
+              density={density}
+              selected={selectedId === email.id}
               onPress={() => openEmail(email)}
-              style={({ pressed }) => [
-                styles.emailButton,
-                pressed && { opacity: 0.75 },
-              ]}
-            >
-              <PriorityCard priority={email.priority}>
-                <View style={styles.emailTop}>
-                  <View style={styles.avatar}>
-                    <Text style={styles.avatarText}>
-                      {email.initials}
-                    </Text>
-                  </View>
-
-                  <View style={{ flex: 1 }}>
-                    <Text
-                      style={[
-                        styles.sender,
-                        isUnread && styles.unreadSender,
-                      ]}
-                    >
-                      {email.sender}
-                    </Text>
-
-                    <Text style={styles.time}>
-                      {email.time}
-                    </Text>
-                  </View>
-
-                  {isUnread && (
-                    <View style={styles.unreadDot} />
-                  )}
-
-                  <Text
-                    style={[
-                      styles.priority,
-                      {
-                        color: priorityColor(
-                          email.priority
-                        ),
-                      },
-                    ]}
-                  >
-                    ● {email.priority}
-                  </Text>
-                </View>
-
-                <Text
-                  style={[
-                    styles.subject,
-                    isUnread && styles.unreadSubject,
-                  ]}
-                >
-                  {email.subject}
-                </Text>
-
-                <Text
-                  style={styles.preview}
-                  numberOfLines={2}
-                >
-                  {email.preview}
-                </Text>
-
-                {email.needsReply && (
-                  <Text
-                    style={[
-                      styles.reply,
-                      isCompleted && {
-                        color: colors.success,
-                      },
-                    ]}
-                  >
-                    {isCompleted
-                      ? "✓ ACTION COMPLETED"
-                      : "RESPONSE NEEDED"}
-                  </Text>
-                )}
-              </PriorityCard>
-            </Pressable>
-          );
-        })}
+            />
+          ))
+        )}
 
         {visibleEmails.length === 0 && (
           <Text style={styles.footer}>
@@ -473,10 +474,47 @@ export default function InboxScreen() {
           Fictional sample messages · No account connected
         </Text>
       </ScrollView>
+    
+  );
+  return (
+    <ScreenContainer>
+      {isDesktop ? (
+        <View style={desktopStyles.workspace}>
+          <View style={desktopStyles.inboxColumn}>
+            {inboxList}
+          </View>
+
+          <View style={desktopStyles.readingColumn}>
+            {selected ? reader : (
+              <View style={desktopStyles.emptyReader}>
+                <View style={desktopStyles.emptyIcon}>
+                  <Text style={desktopStyles.emptyIconText}>
+                    {"\u2709"}
+                  </Text>
+                </View>
+
+                <Text style={desktopStyles.emptyTitle}>
+                  Your conversations.
+                </Text>
+
+                <Text style={desktopStyles.emptySubtitle}>
+                  Select an email to view its summary,
+                  original message, and next steps.
+                </Text>
+
+                <Text style={desktopStyles.emptyBrand}>
+                  PRIORI / NEBULA WORKSPACE
+                </Text>
+              </View>
+            )}
+          </View>
+        </View>
+      ) : (
+        selected ? reader : inboxList
+      )}
     </ScreenContainer>
   );
 }
-
 // STYLING
 
 const styles = StyleSheet.create({
@@ -793,6 +831,166 @@ const styles = StyleSheet.create({
   secondaryButton: {
     padding: 12,
     alignItems: "center",
+  },
+});
+
+
+
+const desktopStyles = StyleSheet.create({
+  workspace: {
+    flex: 1,
+    flexDirection: "row",
+    minHeight: 0,
+    overflow: "hidden",
+  },
+  inboxColumn: {
+    width: layout.inboxWidth,
+    flexShrink: 0,
+    minHeight: 0,
+    backgroundColor: "rgba(9,6,17,0.48)",
+    borderRightWidth: 1,
+    borderRightColor: colors.glassBorder,
+  },
+  readingColumn: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 0,
+    backgroundColor: "rgba(9,6,17,0.20)",
+  },
+  listContent: {
+    width: "100%",
+    padding: 16,
+    paddingTop: 30,
+    paddingBottom: 30,
+  },
+  readerContent: {
+    width: "100%",
+    maxWidth: 1000,
+    alignSelf: "center",
+    padding: 28,
+    paddingTop: 36,
+    paddingBottom: 40,
+  },
+  listTitle: {
+    fontSize: 28,
+  },
+  compactPanel: {
+    padding: 14,
+    marginBottom: 18,
+  },
+  group: {
+    marginBottom: 12,
+  },
+  groupHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingVertical: 12,
+  },
+  groupTitle: {
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 1.2,
+  },
+  emailButton: {
+    borderWidth: 1,
+    borderColor: "transparent",
+    borderRadius: 13,
+    padding: 2,
+    marginBottom: 4,
+  },
+  selectedEmail: {
+    borderColor: colors.accent,
+    backgroundColor: "rgba(180,154,255,0.08)",
+  },
+  cardContent: {
+    width: "100%",
+    flexDirection: "column",
+    alignItems: "stretch",
+    alignSelf: "stretch",
+    gap: 6,
+  },
+  cardTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+  },
+  dot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: colors.accent,
+  },
+  sender: {
+    flex: 1,
+    color: colors.text,
+    fontSize: 13,
+    fontWeight: "500",
+    textAlign: "left",
+  },
+  time: {
+    color: colors.muted,
+    fontSize: 10,
+  },
+  subject: {
+    color: colors.text,
+    fontSize: 13,
+    fontWeight: "500",
+    textAlign: "left",
+  },
+  preview: {
+    color: colors.muted,
+    fontSize: 11,
+    lineHeight: 17,
+    textAlign: "left",
+  },
+  status: {
+    fontSize: 10,
+    fontWeight: "600",
+    textAlign: "left",
+    marginTop: 3,
+  },
+  emptyReader: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 30,
+  },
+  emptyIcon: {
+    width: 80,
+    height: 80,
+    borderRadius: 24,
+    backgroundColor: colors.glass,
+    borderColor: colors.glassBorder,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 24,
+  },
+  emptyIconText: {
+    color: colors.accent,
+    fontSize: 36,
+  },
+  emptyTitle: {
+    color: colors.text,
+    fontSize: 26,
+    fontWeight: "600",
+    textAlign: "center",
+  },
+  emptySubtitle: {
+    color: colors.muted,
+    fontSize: 14,
+    lineHeight: 23,
+    textAlign: "center",
+    maxWidth: 320,
+    marginTop: 12,
+  },
+  emptyBrand: {
+    color: colors.subtle,
+    fontSize: 10,
+    letterSpacing: 2,
+    marginTop: 32,
+    textAlign: "center",
   },
 });
 

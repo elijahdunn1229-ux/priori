@@ -1,4 +1,4 @@
-
+﻿
 export const colors = {
   background: "#090611",
   surface: "#150D24",
@@ -42,8 +42,8 @@ export const colors = {
 
 export const layout = {
   desktopBreakpoint: 1024,
-  sidebarWidth: 190,
-  inboxWidth: 380,
+  sidebarWidth: 140,
+  inboxWidth: 430,
   minimumInboxWidth: 280,
   maximumInboxWidth: 600,
   borderRadius: 12,
@@ -71,3 +71,5 @@ export const densitySizes = {
 };
 
 export type InboxDensity = keyof typeof densitySizes;
+
+

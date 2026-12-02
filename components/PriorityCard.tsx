@@ -9,6 +9,7 @@ import {
 type Priority = "Urgent" | "Important" | "Low";
 
 type Props = {
+  contentPadding?: number;
   priority: Priority;
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
@@ -29,7 +30,7 @@ const palettes = {
   },
 };
 
-export default function PriorityCard({
+export default function PriorityCard({ contentPadding = 18,
   priority,
   children,
   style,
@@ -39,7 +40,7 @@ export default function PriorityCard({
   return (
     <View
       style={[
-        styles.wrapper,
+        styles.wrapper, { padding: contentPadding },
         {
           backgroundColor: palette.background,
           borderColor: palette.border,
@@ -61,3 +62,4 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
 });
+

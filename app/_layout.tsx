@@ -1,4 +1,5 @@
-﻿import { Slot } from "expo-router";
+﻿import WorkspaceGate from "../components/WorkspaceGate";
+import { Slot } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { StyleSheet, View } from "react-native";
 
@@ -14,7 +15,7 @@ export default function RootLayout() {
         <StatusBar style="light" />
 
         <View style={styles.navigation}>
-          <Slot />
+          <WorkspaceGate><Slot /></WorkspaceGate>
         </View>
       </View>
     </EmailProvider>
@@ -36,3 +37,4 @@ const styles = StyleSheet.create({
     backgroundColor: "transparent",
   },
 });
+

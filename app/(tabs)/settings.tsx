@@ -1,3 +1,6 @@
+﻿import DensitySelector from "../../components/DensitySelector";
+import { useEmails } from "../../context/EmailContext";
+
 
 import {
   ScrollView,
@@ -46,6 +49,12 @@ function SettingRow({
 }
 
 export default function SettingsScreen() {
+  const {
+    desktopDensity,
+    mobileDensity,
+    setDesktopDensity,
+    setMobileDensity,
+  } = useEmails();
   return (
     <ScreenContainer>
       <ScrollView
@@ -123,11 +132,27 @@ export default function SettingsScreen() {
 
           <View style={styles.divider} />
 
-          <SettingRow
-            symbol="▤"
-            title="Inbox density"
-            detail="Compact, comfortable, or expanded"
-          />
+          <View style={{ paddingVertical: 14 }}>
+            <Text style={styles.rowTitle}>
+              Inbox density
+            </Text>
+
+            <Text style={styles.detail}>
+              Customize your desktop and mobile layouts independently.
+            </Text>
+
+            <DensitySelector
+              label="Desktop density"
+              value={desktopDensity}
+              onChange={setDesktopDensity}
+            />
+
+            <DensitySelector
+              label="Mobile density"
+              value={mobileDensity}
+              onChange={setMobileDensity}
+            />
+          </View>
         </View>
 
         {/* PRIVACY */}
@@ -187,9 +212,9 @@ export default function SettingsScreen() {
         </View>
 
         <Text style={styles.note}>
-          Settings are currently preview-only.
-          Customization controls will be enabled
-          in a future development stage.
+          Inbox density controls are active.
+          Preferences currently last for this session.
+          Other settings are preview-only.
         </Text>
 
         <Text style={styles.version}>
@@ -399,3 +424,4 @@ const styles = StyleSheet.create({
     marginTop: 20,
   },
 });
+

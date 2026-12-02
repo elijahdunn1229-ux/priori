@@ -1,8 +1,12 @@
-﻿import {
+﻿import AsyncStorage from "@react-native-async-storage/async-storage";
+import type { InboxDensity } from "../constants/theme";
+import {
   createContext,
   useContext,
   useState,
   useMemo,
+  useEffect,
+  useRef,
   type ReactNode,
 } from "react";
 
@@ -13,9 +17,68 @@ import {
 
 type Priority = Email["priority"];
 
+export type BriefingPeriod =
+  | "Today"
+  | "This week"
+  | "This month"
+  | "All time";
+
+const STORAGE_KEY = "priori.demo.workspace.v1";
+
+type SavedEmailState = {
+  isRead: boolean;
+  isCompleted: boolean;
+  priority: Priority;
+};
+
+type SavedWorkspace = {
+  version: 1;
+  emailStates: Record<string, SavedEmailState>;
+  drafts: Record<string, string>;
+  desktopDensity: InboxDensity;
+  mobileDensity: InboxDensity;
+  briefingPeriod: BriefingPeriod;
+};
+
+function isDensity(value: unknown): value is InboxDensity {
+  return (
+    value === "compact" ||
+    value === "comfortable" ||
+    value === "expanded"
+  );
+}
+
+function isPeriod(value: unknown): value is BriefingPeriod {
+  return (
+    value === "Today" ||
+    value === "This week" ||
+    value === "This month" ||
+    value === "All time"
+  );
+}
+
+function isPriority(value: unknown): value is Priority {
+  return (
+    value === "Urgent" ||
+    value === "Important" ||
+    value === "Low"
+  );
+}
+
 type EmailContextType = {
   emails: Email[];
   drafts: Record<string, string>;
+
+  isHydrated: boolean;
+  storageError: string | null;
+  briefingPeriod: BriefingPeriod;
+  setBriefingPeriod: (period: BriefingPeriod) => void;
+
+  desktopDensity: InboxDensity;
+  mobileDensity: InboxDensity;
+
+  setDesktopDensity: (density: InboxDensity) => void;
+  setMobileDensity: (density: InboxDensity) => void;
 
   unreadCount: number;
   urgentCount: number;
@@ -82,6 +145,177 @@ export function EmailProvider({
   const [drafts, setDrafts] = useState<
     Record<string, string>
   >(createInitialDrafts);
+
+  const [desktopDensity, setDesktopDensity] =
+    useState<InboxDensity>("compact");
+
+  const [mobileDensity, setMobileDensity] =
+    useState<InboxDensity>("comfortable");
+
+  const [briefingPeriod, setBriefingPeriod] =
+    useState<BriefingPeriod>("All time");
+
+  const [isHydrated, setIsHydrated] =
+    useState(false);
+
+  const [storageError, setStorageError] =
+    useState<string | null>(null);
+
+  const [storageAvailable, setStorageAvailable] =
+    useState(false);
+
+  const writeQueue = useRef<Promise<void>>(
+    Promise.resolve()
+  );
+
+  // Restore the saved workspace once at startup.
+  useEffect(() => {
+    let active = true;
+
+    async function restoreWorkspace() {
+      try {
+        const raw = await AsyncStorage.getItem(
+          STORAGE_KEY
+        );
+
+        if (!active) return;
+
+        if (raw) {
+          const saved = JSON.parse(raw);
+
+          if (!saved || saved.version !== 1) {
+            throw new Error(
+              "Unsupported workspace version"
+            );
+          }
+
+          const restoredEmails =
+            createInitialEmails().map((email) => {
+              const state =
+                saved.emailStates?.[email.id];
+
+              if (!state) return email;
+
+              return {
+                ...email,
+                isRead:
+                  typeof state.isRead === "boolean"
+                    ? state.isRead
+                    : email.isRead,
+
+                isCompleted:
+                  email.needsReply &&
+                  typeof state.isCompleted === "boolean"
+                    ? state.isCompleted
+                    : email.isCompleted,
+
+                priority: isPriority(state.priority)
+                  ? state.priority
+                  : email.priority,
+              };
+            });
+
+          const restoredDrafts =
+            createInitialDrafts();
+
+          for (const email of restoredEmails) {
+            const draft = saved.drafts?.[email.id];
+
+            if (typeof draft === "string") {
+              restoredDrafts[email.id] = draft;
+            }
+          }
+
+          setEmails(restoredEmails);
+          setDrafts(restoredDrafts);
+
+          if (isDensity(saved.desktopDensity)) {
+            setDesktopDensity(saved.desktopDensity);
+          }
+
+          if (isDensity(saved.mobileDensity)) {
+            setMobileDensity(saved.mobileDensity);
+          }
+
+          if (isPeriod(saved.briefingPeriod)) {
+            setBriefingPeriod(saved.briefingPeriod);
+          }
+        }
+
+        setStorageAvailable(true);
+      } catch {
+        if (active) {
+          setStorageError(
+            "Saved workspace could not be restored."
+          );
+        }
+      } finally {
+        if (active) {
+          setIsHydrated(true);
+        }
+      }
+    }
+
+    void restoreWorkspace();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Save changes only after restoration finishes.
+  useEffect(() => {
+    if (!isHydrated || !storageAvailable) return;
+
+    const emailStates: Record<
+      string,
+      SavedEmailState
+    > = {};
+
+    for (const email of emails) {
+      emailStates[email.id] = {
+        isRead: email.isRead,
+        isCompleted: email.isCompleted,
+        priority: email.priority,
+      };
+    }
+
+    const workspace: SavedWorkspace = {
+      version: 1,
+      emailStates,
+      drafts,
+      desktopDensity,
+      mobileDensity,
+      briefingPeriod,
+    };
+
+    const serialized = JSON.stringify(workspace);
+
+    writeQueue.current = writeQueue.current
+      .catch(() => undefined)
+      .then(async () => {
+        try {
+          await AsyncStorage.setItem(
+            STORAGE_KEY,
+            serialized
+          );
+
+          setStorageError(null);
+        } catch {
+          setStorageError(
+            "Workspace changes could not be saved."
+          );
+        }
+      });
+  }, [
+    isHydrated,
+    storageAvailable,
+    emails,
+    drafts,
+    desktopDensity,
+    mobileDensity,
+    briefingPeriod,
+  ]);
 
   const statistics = useMemo(() => {
     const pendingActions = emails.filter(
@@ -255,11 +489,26 @@ export function EmailProvider({
   function resetDemo() {
     setEmails(createInitialEmails());
     setDrafts(createInitialDrafts());
+    setDesktopDensity("compact");
+    setMobileDensity("comfortable");
+    setBriefingPeriod("All time");
+    setStorageError(null);
+    setStorageAvailable(true);
   }
 
   const value: EmailContextType = {
     emails,
     drafts,
+
+    desktopDensity,
+    mobileDensity,
+    setDesktopDensity,
+    setMobileDensity,
+
+    isHydrated,
+    storageError,
+    briefingPeriod,
+    setBriefingPeriod,
 
     ...statistics,
 
@@ -301,3 +550,5 @@ export function useEmails(): EmailContextType {
 
   return context;
 }
+
+
