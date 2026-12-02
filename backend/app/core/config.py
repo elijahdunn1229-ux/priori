@@ -1,4 +1,5 @@
-﻿from functools import lru_cache
+from pydantic import SecretStr
+from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
@@ -11,6 +12,7 @@ BASE_DIR = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
+    database_url: SecretStr | None = None
     app_name: str = "PRIORI API"
     app_version: str = "0.1.0"
 
